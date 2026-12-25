@@ -1,0 +1,19 @@
+# Version catalogue. Bump a version here and the whole build picks it up.
+#
+# What we ship, and the build plugins, are ranges within one major version. The lockfiles hold the versions in use:
+# run `./gradlew dependencies --write-locks` after a change here.
+# What the proxy provides is exact, so that we never compile against something newer than it runs.
+[versions]
+# left4ops changes it when the proxy moves to a new one.
+velocity = "4.4.1"
+jedis = "8.+"
+snakeyaml = "2.+"
+shadow = "9.+"
+
+[libraries]
+velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
+jedis = { module = "redis.clients:jedis", version.ref = "jedis" }
+snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
+
+[plugins]
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

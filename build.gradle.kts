@@ -1,6 +1,6 @@
 plugins {
     java
-    id("com.gradleup.shadow") version "9.6.1"
+    alias(libs.plugins.shadow)
 }
 
 group = "me.sisko"
@@ -8,7 +8,7 @@ version = "2.3.0"
 description = "Cross-server join/leave/switch announcements, server alias commands, and Redis presence bridge for the Left4Craft proxy"
 
 java {
-    // Velocity 4.0.0's own class files are major version 69 (Java 25), so the
+    // Velocity's own class files are major version 69 (Java 25), so the
     // compiler has to be at least 25 to read them.
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
@@ -17,8 +17,8 @@ dependencies {
     // Provided by the proxy. Also puts gson, adventure, guice, slf4j and
     // snakeyaml on the compile classpath transitively -- all of which Velocity
     // ships, so none of them get shaded.
-    compileOnly("com.velocitypowered:velocity-api:4.0.0")
-    annotationProcessor("com.velocitypowered:velocity-api:4.0.0")
+    compileOnly(libs.velocity.api)
+    annotationProcessor(libs.velocity.api)
 
     // LiteBans publishes no public Maven artifact, so this is the `litebans.api`
     // package lifted straight out of LiteBans.jar 2.19.0. Regenerate with:
@@ -32,11 +32,11 @@ dependencies {
     //   (cd nv && jar cf ../nuvotifier-api-<ver>.jar com)
     compileOnly(files("libs/nuvotifier-api-2.7.3.jar"))
 
-    implementation("redis.clients:jedis:8.0.0")
+    implementation(libs.jedis)
 
     // Velocity ships SnakeYAML, but shading our own copy costs ~330 KB and
     // removes any dependence on what the proxy happens to expose to plugins.
-    implementation("org.yaml:snakeyaml:2.5")
+    implementation(libs.snakeyaml)
 }
 
 tasks.withType<JavaCompile>().configureEach {
