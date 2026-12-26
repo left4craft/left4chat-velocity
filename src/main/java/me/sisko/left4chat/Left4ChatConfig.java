@@ -21,8 +21,8 @@ import org.yaml.snakeyaml.Yaml;
  * the four announcement prefixes and the MOTD body.
  */
 public record Left4ChatConfig(
-    Redis redis, PlayerList playerList, Motd motd, Messages messages, List<Alias> aliases,
-    LastServer lastServer, Votes votes) {
+    Redis redis, PlayerList playerList, ServerList serverList, Motd motd, Messages messages,
+    List<Alias> aliases, LastServer lastServer, Votes votes) {
 
   private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
 
@@ -81,6 +81,14 @@ public record Left4ChatConfig(
   }
 
   public record PlayerList(Duration publishDelay, Duration refreshInterval) {
+  }
+
+  /** The two lines in the server list. */
+  public record ServerList(List<String> lines) {
+
+    public Component render() {
+      return LEGACY.deserialize(String.join("\n", lines));
+    }
   }
 
   public record Motd(boolean enabled, Duration delay, List<String> lines) {
@@ -196,6 +204,9 @@ public record Left4ChatConfig(
         new PlayerList(
             Duration.ofMillis(integer(playerList, "publish-delay-millis", 1000)),
             Duration.ofSeconds(integer(playerList, "refresh-interval-seconds", 0))),
+        new ServerList(strings(section(root, "server-list"), "lines", List.of(
+            "Left&44&6Craft &a26.3",
+            "&bSurvival &a| &bCreative &a| &bPartyGames"))),
         new Motd(
             bool(motd, "enabled", true),
             Duration.ofMillis(integer(motd, "delay-millis", 0)),

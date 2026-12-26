@@ -33,7 +33,7 @@ import org.slf4j.Logger;
     description = "Network join/leave/switch announcements, server alias commands, vote rewards, and the Redis presence bridge",
     authors = {"sisko"},
     dependencies = {
-        @Dependency(id = "litebans"),
+        @Dependency(id = "litebans", optional = true),
         @Dependency(id = "nuvotifier", optional = true)
     }
 )
@@ -59,6 +59,8 @@ public final class Left4Chat {
   @Subscribe
   public void onProxyInitialize(ProxyInitializeEvent event) {
     this.config = Left4ChatConfig.load(dataDirectory, logger);
+    // First, so that nothing below can cost us our place in the server list.
+    proxy.getEventManager().register(this, new ServerListPing(config.serverList().render()));
     this.redis = new RedisBridge(config.redis(), logger);
     this.playerList = new PlayerListPublisher(this, proxy, redis, config.playerList(), logger);
     this.playerList.start();
@@ -181,7 +183,7 @@ public final class Left4Chat {
     UUID uuid = player.getUniqueId();
     try {
       return Database.get().isPlayerBanned(uuid, null);
-    } catch (Exception e) {
+    } catch (Exception | NoClassDefFoundError e) { // the error is LiteBans not being installed
       logger.warn("LiteBans ban lookup failed for {}, announcing anyway", uuid, e);
       return false;
     }

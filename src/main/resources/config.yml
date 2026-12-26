@@ -26,6 +26,12 @@ player-list:
   # the Discord bot showing a stale roster. 0 disables it.
   refresh-interval-seconds: 0
 
+# The two lines in the server list. The icon is server-icon.png inside the jar.
+server-list:
+  lines:
+    - 'Left&44&6Craft &a26.3'
+    - '&bSurvival &a| &bCreative &a| &bPartyGames'
+
 motd:
   enabled: true
   # Sent on the player's first backend connection. Add a delay only if something
