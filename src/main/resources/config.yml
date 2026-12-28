@@ -26,10 +26,12 @@ player-list:
   # the Discord bot showing a stale roster. 0 disables it.
   refresh-interval-seconds: 0
 
-# The two lines in the server list. The icon is server-icon.png inside the jar.
+# The two lines in the server list, live a few seconds after you save this file.
+# {version} is the Minecraft version of our Paper servers. The icon is
+# server-icon.png inside the jar.
 server-list:
   lines:
-    - 'Left&44&6Craft &a26.3'
+    - 'Left&44&6Craft &a{version}'
     - '&bSurvival &a| &bCreative &a| &bPartyGames'
 
 motd:

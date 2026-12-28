@@ -24,8 +24,9 @@ Added since the port:
   BungeeAliases plugin, folded in.
 - Reconnects players to the server they were last on, via a Redis hash.
 - The two lines and the icon in the server list, instead of ServerListPlus. To
-  change the lines, set `server-list.lines` in `config.yml` and restart; without
-  it the ones in the jar are used. The icon is `src/main/resources/server-icon.png`.
+  change the lines, set `server-list.lines` in `config.yml`. They are live a few
+  seconds after saving, no restart needed. `{version}` is the Minecraft version
+  of the Paper servers. Without the setting, the lines in the jar are used. The icon is `src/main/resources/server-icon.png`.
 - Vote rewards: when NuVotifier (running on this proxy) receives a vote, a
   configurable message is broadcast network-wide and configurable console
   commands are published to `minecraft.console.<server>.in`, where the

@@ -86,8 +86,9 @@ public record Left4ChatConfig(
   /** The two lines in the server list. */
   public record ServerList(List<String> lines) {
 
-    public Component render() {
-      return LEGACY.deserialize(String.join("\n", lines));
+    /** version is empty until a Paper server has said which one it runs. */
+    public Component render(String version) {
+      return LEGACY.deserialize(String.join("\n", lines).replace("{version}", version));
     }
   }
 
@@ -174,13 +175,17 @@ public record Left4ChatConfig(
         }
         logger.info("Wrote default configuration to {}", file);
       }
-      try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-        Object loaded = new Yaml().load(reader);
-        return from(asMap(loaded));
-      }
+      return read(file);
     } catch (Exception e) {
       logger.error("Could not read {}, falling back to built-in defaults", file, e);
       return from(Map.of());
+    }
+  }
+
+  static Left4ChatConfig read(Path file) throws IOException {
+    try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+      Object loaded = new Yaml().load(reader);
+      return from(asMap(loaded));
     }
   }
 
@@ -205,7 +210,7 @@ public record Left4ChatConfig(
             Duration.ofMillis(integer(playerList, "publish-delay-millis", 1000)),
             Duration.ofSeconds(integer(playerList, "refresh-interval-seconds", 0))),
         new ServerList(strings(section(root, "server-list"), "lines", List.of(
-            "Left&44&6Craft &a26.3",
+            "Left&44&6Craft &a{version}",
             "&bSurvival &a| &bCreative &a| &bPartyGames"))),
         new Motd(
             bool(motd, "enabled", true),

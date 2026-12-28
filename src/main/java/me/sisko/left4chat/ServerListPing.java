@@ -2,30 +2,104 @@ package me.sisko.left4chat;
 
 import com.velocitypowered.api.event.Subscribe;
 import com.velocitypowered.api.event.proxy.ProxyPingEvent;
+import com.velocitypowered.api.proxy.ProxyServer;
+import com.velocitypowered.api.proxy.server.RegisteredServer;
 import com.velocitypowered.api.util.Favicon;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.util.Base64;
+import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
+import org.slf4j.Logger;
 
 /**
- * What the server list shows: our two lines and icon, replacing ServerListPlus.
- * Both are made once at startup, so answering a ping waits for nothing. The
- * player count is Velocity's own.
+ * What the server list shows: our two lines and icon. They are made in the
+ * background, so answering a ping waits for nothing. The player count is
+ * Velocity's own.
  */
 final class ServerListPing {
 
-  private final Component description;
+  // Paper calls itself "Paper 26.3" when it is pinged.
+  private static final Pattern PAPER = Pattern.compile("Paper (\\d+(?:\\.\\d+)+)");
+
+  private final ProxyServer proxy;
+  private final Path file;
+  private final Logger logger;
   private final Favicon icon = loadIcon();
 
-  ServerListPing(Component description) {
-    this.description = description;
+  private Left4ChatConfig.ServerList lines;
+  private FileTime read;
+  private String version = "";
+  private volatile Component description;
+
+  ServerListPing(
+      ProxyServer proxy, Path file, Left4ChatConfig.ServerList lines, Logger logger) {
+    this.proxy = proxy;
+    this.file = file;
+    this.lines = lines;
+    this.logger = logger;
+    this.read = modified();
+    this.description = lines.render(version);
+  }
+
+  void start(Object plugin) {
+    proxy.getScheduler().buildTask(plugin, this::reload).repeat(Duration.ofSeconds(5)).schedule();
+    proxy.getScheduler().buildTask(plugin, this::askVersion).repeat(Duration.ofMinutes(1)).schedule();
   }
 
   @Subscribe
   public void onPing(ProxyPingEvent event) {
     event.setPing(event.getPing().asBuilder().description(description).favicon(icon).build());
+  }
+
+  /** Takes over new lines from config.yml. With a mistake in it, the old ones stay. */
+  synchronized void reload() {
+    FileTime now = modified();
+    if (Objects.equals(now, read)) {
+      return;
+    }
+    read = now;
+    try {
+      lines = Left4ChatConfig.read(file).serverList();
+      description = lines.render(version);
+      logger.info("Took over the server list lines from config.yml");
+    } catch (Exception e) {
+      logger.warn("Could not read {}, so the server list stays as it is: {}", file, e.getMessage());
+    }
+  }
+
+  private void askVersion() {
+    for (RegisteredServer server : proxy.getAllServers()) {
+      server.ping().thenAccept(ping -> found(ping.getVersion().getName())).exceptionally(down -> null);
+    }
+  }
+
+  /** All Paper servers run the same version. One that doesn't answer changes nothing. */
+  synchronized void found(String name) {
+    Matcher paper = PAPER.matcher(name);
+    if (paper.find() && !paper.group(1).equals(version)) {
+      version = paper.group(1);
+      description = lines.render(version);
+    }
+  }
+
+  Component description() {
+    return description;
+  }
+
+  private FileTime modified() {
+    try {
+      return Files.getLastModifiedTime(file);
+    } catch (IOException e) {
+      return read; // gone, or being replaced right now
+    }
   }
 
   private static Favicon loadIcon() {

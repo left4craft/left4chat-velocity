@@ -60,7 +60,10 @@ public final class Left4Chat {
   public void onProxyInitialize(ProxyInitializeEvent event) {
     this.config = Left4ChatConfig.load(dataDirectory, logger);
     // First, so that nothing below can cost us our place in the server list.
-    proxy.getEventManager().register(this, new ServerListPing(config.serverList().render()));
+    ServerListPing serverList = new ServerListPing(
+        proxy, dataDirectory.resolve("config.yml"), config.serverList(), logger);
+    proxy.getEventManager().register(this, serverList);
+    serverList.start(this);
     this.redis = new RedisBridge(config.redis(), logger);
     this.playerList = new PlayerListPublisher(this, proxy, redis, config.playerList(), logger);
     this.playerList.start();
