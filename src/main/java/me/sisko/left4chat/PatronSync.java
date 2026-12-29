@@ -159,6 +159,7 @@ final class PatronSync {
     try {
       update(patron, patron.active(Instant.now()));
     } catch (Exception e) {
+      seen.remove(uuid); // so the next poll tries again
       logger.warn("Could not update Patron {}", patron.name(), e);
     }
   }
