@@ -30,16 +30,17 @@ import org.slf4j.Logger;
     id = "left4chat",
     name = "Left4Chat",
     version = Left4Chat.VERSION,
-    description = "Network join/leave/switch announcements, server alias commands, vote rewards, and the Redis presence bridge",
+    description = "Network join/leave/switch announcements, server alias commands, vote rewards, Patron sync, and the Redis presence bridge",
     authors = {"sisko"},
     dependencies = {
         @Dependency(id = "litebans", optional = true),
-        @Dependency(id = "nuvotifier", optional = true)
+        @Dependency(id = "nuvotifier", optional = true),
+        @Dependency(id = "luckperms", optional = true)
     }
 )
 public final class Left4Chat {
 
-  static final String VERSION = "2.3.0";
+  static final String VERSION = "2.4.0";
 
   private final ProxyServer proxy;
   private final Logger logger;
@@ -85,6 +86,22 @@ public final class Left4Chat {
             String.join(", ", config.votes().commands().keySet()));
       } else {
         logger.warn("Vote rewards are enabled in config.yml but NuVotifier is not installed");
+      }
+    }
+    if (config.patrons().enabled()) {
+      // As above: PatronSync is built on classes out of LuckPerms' jar.
+      if (config.patrons().secret().isEmpty()) {
+        logger.warn("Patron sync is enabled in config.yml but patrons.secret is blank");
+      } else if (!config.patrons().secret().matches("\\p{Print}+")) {
+        // Java's error for a bad header quotes it, which would log the secret.
+        logger.warn("Patron sync is off: patrons.secret may only contain plain ASCII characters");
+      } else if (proxy.getPluginManager().getPlugin("luckperms").isPresent()) {
+        PatronSync patrons = new PatronSync(this, proxy, config.patrons(), logger);
+        proxy.getEventManager().register(this, patrons);
+        patrons.start();
+        logger.info("Patron sync enabled ({})", config.patrons().url());
+      } else {
+        logger.warn("Patron sync is enabled in config.yml but LuckPerms is not installed");
       }
     }
     logger.info("Left4Chat {} enabled (redis {}:{})",

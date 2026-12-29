@@ -6,14 +6,20 @@
 [versions]
 # left4ops changes it when the proxy moves to a new one.
 velocity = "4.4.1"
+luckperms = "5.5"
 jedis = "8.+"
 snakeyaml = "2.+"
 shadow = "9.+"
+junit = "5.+"
+junit-launcher = "1.+"
 
 [libraries]
 velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
+luckperms-api = { module = "net.luckperms:api", version.ref = "luckperms" }
 jedis = { module = "redis.clients:jedis", version.ref = "jedis" }
 snakeyaml = { module = "org.yaml:snakeyaml", version.ref = "snakeyaml" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit-launcher" }
 
 [plugins]
 shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }
