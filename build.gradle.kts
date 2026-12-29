@@ -4,8 +4,8 @@ plugins {
 }
 
 group = "me.sisko"
-version = "2.3.0"
-description = "Cross-server join/leave/switch announcements, server alias commands, and Redis presence bridge for the Left4Craft proxy"
+version = "2.4.0"
+description = "Cross-server join/leave/switch announcements, server alias commands, Patron sync, and Redis presence bridge for the Left4Craft proxy"
 
 java {
     // Velocity's own class files are major version 69 (Java 25), so the
@@ -32,16 +32,28 @@ dependencies {
     //   (cd nv && jar cf ../nuvotifier-api-<ver>.jar com)
     compileOnly(files("libs/nuvotifier-api-2.7.3.jar"))
 
+    // Provided by LuckPerms on the proxy, for the Patron sync.
+    compileOnly(libs.luckperms.api)
+
     implementation(libs.jedis)
 
     // Velocity ships SnakeYAML, but shading our own copy costs ~330 KB and
     // removes any dependence on what the proxy happens to expose to plugins.
     implementation(libs.snakeyaml)
+
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.launcher)
+    // Velocity's, so the tests parse with the same gson the proxy runs.
+    testImplementation(libs.velocity.api)
 }
 
 tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
     options.compilerArgs.add("-Xlint:all")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 tasks.shadowJar {

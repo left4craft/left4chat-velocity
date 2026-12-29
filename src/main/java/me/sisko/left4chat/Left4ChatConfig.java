@@ -22,7 +22,7 @@ import org.yaml.snakeyaml.Yaml;
  */
 public record Left4ChatConfig(
     Redis redis, PlayerList playerList, ServerList serverList, Motd motd, Messages messages,
-    List<Alias> aliases, LastServer lastServer, Votes votes) {
+    List<Alias> aliases, LastServer lastServer, Votes votes, Patrons patrons) {
 
   private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
 
@@ -57,6 +57,10 @@ public record Left4ChatConfig(
     public static String substitute(String template, String player, String service) {
       return template.replace("{player}", player).replace("{service}", service);
     }
+  }
+
+  /** Paid ranks, read from the site at {@code url}. See {@link PatronSync}. */
+  public record Patrons(boolean enabled, String url, String secret) {
   }
 
   // The old proxy's BungeeAliases config, verbatim.
@@ -234,7 +238,15 @@ public record Left4ChatConfig(
             string(messages, "alias-unknown-server", "&c{server} is not available right now.")),
         aliases(root),
         lastServer(section(root, "last-server")),
-        votes(section(root, "votes")));
+        votes(section(root, "votes")),
+        patrons(section(root, "patrons")));
+  }
+
+  private static Patrons patrons(Map<String, Object> section) {
+    return new Patrons(
+        bool(section, "enabled", false),
+        string(section, "url", "https://www.left4craft.com").strip().replaceFirst("/+$", ""),
+        string(section, "secret", "").strip());
   }
 
   private static Votes votes(Map<String, Object> section) {

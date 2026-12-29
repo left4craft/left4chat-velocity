@@ -33,6 +33,40 @@ Added since the port:
   Paper-side Left4Chat's console relay runs them. By default the survival
   server runs `eco give <player> 100`. Requires NuVotifier on the proxy;
   without it the feature logs a warning and stays off.
+- Patron sync: see below.
+
+## Patron sync
+
+Off by default. Set `patrons.enabled: true` and put the site's
+`PATRON_SYNC_SECRET` in `patrons.secret`; a blank secret, or one with
+anything but plain ASCII characters in it, keeps it off. Existing `config.yml`
+files need the `patrons` block added by hand.
+
+LuckPerms must be on the proxy, with its messaging service configured so that
+the other servers see a change at once, and needs the group:
+
+```
+lp creategroup patron-paid
+lp group patron-paid parent set patron
+```
+
+Every 60 seconds the proxy reads `<url>/api/patrons` and, for each player on it,
+sets `group.patron-paid` permanently or until the paid date, or clears it once
+that date has passed. It never touches `patron`, never removes a player who is
+missing from the list, and does nothing if the request fails or any part of the
+response is malformed.
+
+- A new paid rank is announced to everyone. Renewals and restarts are silent.
+- A player who gets Forever while online is also told privately, including when
+  they upgrade from Monthly.
+- A gift is told to the player instead, now or on their next connection. The
+  announcement never says it was a gift.
+- When it ends, the player is told once, now or on their next connection, unless
+  they are still a Patron another way.
+
+What has already been announced is kept per player as LuckPerms meta
+`patron-paid` (`ACTIVE`, `GIFTED` or `ENDED`). Leave it alone: clearing `ACTIVE` announces
+the player again after the next restart.
 
 ## Building
 
@@ -40,8 +74,8 @@ Needs JDK 25 — Velocity 4.0.0's class files are major version 69, so an older
 compiler cannot read them.
 
 ```sh
-./gradlew shadowJar
-# -> build/libs/left4chat-velocity-2.0.0.jar
+./gradlew build
+# -> build/libs/left4chat-velocity-2.4.0.jar
 ```
 
 Drop the jar in the proxy's `plugins/` directory. On first start it writes

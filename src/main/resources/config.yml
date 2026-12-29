@@ -73,6 +73,16 @@ votes:
     survival:
       - 'eco give {player} 100'
 
+# Paid ranks. Every 60 seconds the proxy reads <url>/api/patrons and copies it
+# into the LuckPerms group `patron-paid`. Requires LuckPerms on this proxy, and
+# that group with `patron` as its parent.
+patrons:
+  enabled: false
+  # The site, without a path. [Renew] opens <url>/shop.
+  url: 'https://www.left4craft.com'
+  # Must match the site's PATRON_SYNC_SECRET. Blank turns the sync off.
+  secret: ''
+
 # Short server-switch commands (the old proxy's BungeeAliases). Each entry is
 # either `command: server` or a block with `server` and an optional
 # `permission`. Server names must match velocity.toml (case-insensitive).
