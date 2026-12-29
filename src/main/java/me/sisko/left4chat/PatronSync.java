@@ -21,7 +21,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -82,7 +81,7 @@ final class PatronSync {
   /** Rows already applied, so an unchanged list costs no database reads. */
   private final Map<UUID, Seen> seen = new HashMap<>();
   /** Gifted or ended while the player was offline. */
-  private final Map<UUID, Patron> untold = new ConcurrentHashMap<>();
+  private final Map<UUID, Patron> untold = new HashMap<>();
 
   PatronSync(Left4Chat plugin, ProxyServer proxy, Left4ChatConfig.Patrons config, Logger logger) {
     this.plugin = plugin;
@@ -98,10 +97,8 @@ final class PatronSync {
   @Subscribe
   public void onServerPostConnect(ServerPostConnectEvent event) {
     UUID uuid = event.getPlayer().getUniqueId();
-    if (untold.containsKey(uuid)) {
-      // LuckPerms reads its database; keep that off the event thread.
-      proxy.getScheduler().buildTask(plugin, () -> tell(uuid)).schedule();
-    }
+    // Not on the event thread, as it waits for an update that is running and may read the database.
+    proxy.getScheduler().buildTask(plugin, () -> tell(uuid)).schedule();
   }
 
   private void poll() {

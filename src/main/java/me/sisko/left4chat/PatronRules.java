@@ -78,9 +78,17 @@ final class PatronRules {
           row.get("name").getAsString(),
           until,
           row.has("paid_until") ? instant(row.get("paid_until")) : until,
-          row.has("gift") && row.get("gift").getAsBoolean()));
+          row.has("gift") && bool(row.get("gift"))));
     }
     return out;
+  }
+
+  private static boolean bool(JsonElement value) {
+    // getAsBoolean() reads anything else as false.
+    if (!value.getAsJsonPrimitive().isBoolean()) {
+      throw new IllegalArgumentException("Not a boolean: " + value);
+    }
+    return value.getAsBoolean();
   }
 
   private static Instant instant(JsonElement value) {

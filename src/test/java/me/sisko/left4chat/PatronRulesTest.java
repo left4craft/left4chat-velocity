@@ -126,6 +126,7 @@ class PatronRulesTest {
       "{\"patrons\":[{\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"until\":null}]}",
       "{\"patrons\":[{\"uuid\":\"Rosie\",\"name\":\"Rosie\",\"until\":null}]}",
       "{\"patrons\":[{\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"Rosie\",\"until\":\"soon\"}]}",
+      "{\"patrons\":[{\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"Rosie\",\"until\":null,\"gift\":\"yes\"}]}",
       "{\"patrons\":[{\"uuid\":\"00000000-0000-4000-8000-000000000001\",\"name\":\"Rosie\",\"until\":null}"
   })
   void rejectsMalformedBodies(String body) {
