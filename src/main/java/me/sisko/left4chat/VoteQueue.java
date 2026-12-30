@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Instant;
@@ -33,7 +34,7 @@ final class VoteQueue {
   private void load() {
     List<Pending> stored = new ArrayList<>();
     try {
-      for (String line : Files.exists(file) ? Files.readAllLines(file) : List.<String>of()) {
+      for (String line : Files.readAllLines(file)) {
         try {
           JsonObject vote = JsonParser.parseString(line).getAsJsonObject();
           stored.add(new Pending(vote.get("name").getAsString(), vote.get("site").getAsString(),
@@ -42,11 +43,14 @@ final class VoteQueue {
           logger.warn("Skipping an unreadable line in {}", file);
         }
       }
-      votes.addAll(0, stored);
-      loaded = true;
+    } catch (NoSuchFileException e) {
+      // Nothing is waiting.
     } catch (IOException e) {
       logger.error("Could not read {}", file, e);
+      return;
     }
+    votes.addAll(0, stored);
+    loaded = true;
   }
 
   /** Tries again what the disk didn't take. */

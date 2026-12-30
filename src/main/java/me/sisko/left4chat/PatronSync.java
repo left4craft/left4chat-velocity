@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import me.sisko.left4chat.PatronRules.Outcome;
@@ -67,6 +68,12 @@ final class PatronSync {
   private static final Predicate<Node> PAID_STATE =
       NodeType.META.predicate(node -> node.getMetaKey().equals(PAID));
   private static final Predicate<Node> OURS = PAID_GROUP.or(PAID_STATE);
+
+  /**
+   * Held from loading a player until they are saved, as loading them again in
+   * between drops the change. StreakGrants changes the same players.
+   */
+  static final ReentrantLock USERS = new ReentrantLock();
 
   private record Seen(Patron patron, boolean active) {
   }
@@ -168,9 +175,11 @@ final class PatronSync {
   }
 
   private void update(Patron patron, boolean active) {
-    // StreakGrants loads and saves the same players.
-    synchronized (luckPerms) {
+    USERS.lock();
+    try {
       updateLocked(patron, active);
+    } finally {
+      USERS.unlock();
     }
   }
 

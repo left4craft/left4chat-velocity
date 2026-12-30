@@ -60,7 +60,13 @@ final class KnownAddresses {
         return;
       }
       loaded = true;
-      stored.forEach((hash, value) -> known.putIfAbsent(hash, Known.parse(value)));
+      stored.forEach((hash, value) -> {
+        try {
+          known.putIfAbsent(hash, Known.parse(value));
+        } catch (RuntimeException e) {
+          redis.hashDelete(KEY, hash); // not ours, or damaged
+        }
+      });
     }
     known.forEach((hash, player) -> {
       // Stays here until Redis has forgotten it too.

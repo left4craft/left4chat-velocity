@@ -8,7 +8,9 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.luckperms.api.LuckPerms;
@@ -59,8 +61,8 @@ final class StreakGrants {
       }
     }
 
-    // Loading a player drops changes to them that aren't saved yet, so not while PatronSync makes some.
-    synchronized (luckPerms) {
+    lock();
+    try {
       User user = load(row.uuid());
       Set<Node> before = user.data().toCollection().stream().filter(StreakGrants::ours).collect(Collectors.toSet());
       if (!after.equals(before)) {
@@ -74,6 +76,8 @@ final class StreakGrants {
       // Saving does not tell the other servers; this does.
       luckPerms.getMessagingService().ifPresent(messaging -> messaging.pushUserUpdate(user));
       unpushed.remove(row.uuid());
+    } finally {
+      PatronSync.USERS.unlock();
     }
   }
 
@@ -85,8 +89,11 @@ final class StreakGrants {
 
   /** Whether they are a Patron by more than their streak. */
   boolean otherPatron(UUID uuid) {
-    synchronized (luckPerms) {
+    lock();
+    try {
       return otherPatron(load(uuid));
+    } finally {
+      PatronSync.USERS.unlock();
     }
   }
 
@@ -115,6 +122,18 @@ final class StreakGrants {
       logger.warn("LuckPerms has no group {}, so an 8-week streak doesn't give Patron", STREAK_RANK);
     }
     return exists;
+  }
+
+  /** PatronSync has no time limit, and votes mustn't wait for it. */
+  private static void lock() {
+    try {
+      if (!PatronSync.USERS.tryLock(10, TimeUnit.SECONDS)) {
+        throw new CompletionException(new TimeoutException("PatronSync is still busy"));
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new CompletionException(e);
+    }
   }
 
   private User load(UUID uuid) {
