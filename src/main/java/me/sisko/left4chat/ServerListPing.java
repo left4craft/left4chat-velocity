@@ -8,21 +8,22 @@ import com.velocitypowered.api.util.Favicon;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Objects;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import org.slf4j.Logger;
 
 /**
- * What the server list shows: our two lines and icon. They are made in the
- * background, so answering a ping waits for nothing. The player count is
- * Velocity's own.
+ * What the server list shows: our two lines and icon. Answering a ping waits for
+ * nothing but memory. The player count is Velocity's own.
  */
 final class ServerListPing {
 
@@ -34,10 +35,11 @@ final class ServerListPing {
   private final Logger logger;
   private final Favicon icon = loadIcon();
 
-  private Left4ChatConfig.ServerList lines;
+  private volatile Left4ChatConfig.ServerList lines;
   private FileTime read;
-  private String version = "";
+  private volatile String version = "";
   private volatile Component description;
+  private volatile Function<InetAddress, String> second = address -> null;
 
   ServerListPing(
       ProxyServer proxy, Path file, Left4ChatConfig.ServerList lines, Logger logger) {
@@ -54,9 +56,19 @@ final class ServerListPing {
     proxy.getScheduler().buildTask(plugin, this::askVersion).repeat(Duration.ofMinutes(1)).schedule();
   }
 
+  /**
+   * @param second the second line for whoever is behind an address, or null for the one in config.yml. A ping
+   *     waits for it.
+   */
+  void personalize(Function<InetAddress, String> second) {
+    this.second = second;
+  }
+
   @Subscribe
   public void onPing(ProxyPingEvent event) {
-    event.setPing(event.getPing().asBuilder().description(description).favicon(icon).build());
+    String theirs = second.apply(event.getConnection().getRemoteAddress().getAddress());
+    Component shown = theirs == null ? description : lines.withSecond(theirs).render(version);
+    event.setPing(event.getPing().asBuilder().description(shown).favicon(icon).build());
   }
 
   /** Takes over new lines from config.yml. With a mistake in it, the old ones stay. */

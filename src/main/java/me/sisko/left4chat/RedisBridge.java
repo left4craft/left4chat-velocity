@@ -1,6 +1,7 @@
 package me.sisko.left4chat;
 
 import com.google.gson.JsonObject;
+import java.util.Map;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import redis.clients.jedis.ConnectionPoolConfig;
@@ -63,6 +64,19 @@ final class RedisBridge implements AutoCloseable {
     publish(chatChannel, json.toString());
   }
 
+  /** A name with nothing in it that Discord formats. */
+  static String literal(String name) {
+    return name.replace("_", "\\_");
+  }
+
+  /** Publishes a line that the Discord bot shows as it is. The game servers ignore it. */
+  void announce(String line) {
+    JsonObject json = new JsonObject();
+    json.addProperty("type", "announcement");
+    json.addProperty("content_stripped", line);
+    publish(chatChannel, json.toString());
+  }
+
   /** Publishes a raw message on an arbitrary channel; best-effort like the rest. */
   void publish(String channel, String message) {
     run("publish to " + channel, redis -> redis.publish(channel, message));
@@ -91,6 +105,20 @@ final class RedisBridge implements AutoCloseable {
       logger.warn("Redis hash read of {} failed: {}", key, e.toString());
       return null;
     }
+  }
+
+  /** Reads a whole hash, or {@code null} if Redis is unreachable. */
+  Map<String, String> hashGetAll(String key) {
+    try {
+      return client.hgetAll(key);
+    } catch (Exception e) {
+      logger.warn("Redis hash read of {} failed: {}", key, e.toString());
+      return null;
+    }
+  }
+
+  void hashDelete(String key, String field) {
+    run("hash update of " + key, redis -> redis.hdel(key, field));
   }
 
   private void run(String what, Consumer<RedisClient> action) {

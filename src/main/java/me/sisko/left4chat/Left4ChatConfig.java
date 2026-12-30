@@ -22,7 +22,7 @@ import org.yaml.snakeyaml.Yaml;
  */
 public record Left4ChatConfig(
     Redis redis, PlayerList playerList, ServerList serverList, Motd motd, Messages messages,
-    List<Alias> aliases, LastServer lastServer, Votes votes, Patrons patrons) {
+    List<Alias> aliases, LastServer lastServer, Votes votes, Patrons patrons, Database database) {
 
   private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
 
@@ -63,6 +63,11 @@ public record Left4ChatConfig(
   public record Patrons(boolean enabled, String url, String secret) {
   }
 
+  /** Postgres, for voting streaks. A blank password turns them off. */
+  public record Database(
+      String host, int port, String database, String user, String password, String sslMode) {
+  }
+
   // The old proxy's BungeeAliases config, verbatim.
   private static final List<Alias> DEFAULT_ALIASES = List.of(
       new Alias("hub", "hub", null),
@@ -93,6 +98,10 @@ public record Left4ChatConfig(
     /** version is empty until a Paper server has said which one it runs. */
     public Component render(String version) {
       return LEGACY.deserialize(String.join("\n", lines).replace("{version}", version));
+    }
+
+    ServerList withSecond(String line) {
+      return new ServerList(List.of(lines.get(0), line));
     }
   }
 
@@ -198,6 +207,7 @@ public record Left4ChatConfig(
     Map<String, Object> playerList = section(root, "player-list");
     Map<String, Object> motd = section(root, "motd");
     Map<String, Object> messages = section(root, "messages");
+    Map<String, Object> database = section(root, "database");
 
     return new Left4ChatConfig(
         new Redis(
@@ -239,7 +249,14 @@ public record Left4ChatConfig(
         aliases(root),
         lastServer(section(root, "last-server")),
         votes(section(root, "votes")),
-        patrons(section(root, "patrons")));
+        patrons(section(root, "patrons")),
+        new Database(
+            string(database, "host", "localhost"),
+            integer(database, "port", 5432),
+            string(database, "database", "postgres"),
+            string(database, "user", "postgres"),
+            string(database, "password", ""),
+            string(database, "ssl-mode", "verify-full")));
   }
 
   private static Patrons patrons(Map<String, Object> section) {

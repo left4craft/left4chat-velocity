@@ -73,6 +73,19 @@ votes:
     survival:
       - 'eco give {player} 100'
 
+# Voting streaks. Postgres, with the tables votes and streaks from the site's
+# migrations. Requires LuckPerms on this proxy. A blank password turns streaks
+# off. While they are on, `broadcast` and `commands` above are not used: the
+# Paper-side Left4Chat on survival pays from the same database.
+database:
+  host: localhost
+  port: 5432
+  database: postgres
+  user: postgres
+  password: ''
+  # verify-full checks the certificate against Java's.
+  ssl-mode: verify-full
+
 # Paid ranks. Every 60 seconds the proxy reads <url>/api/patrons and copies it
 # into the LuckPerms group `patron-paid`. Requires LuckPerms on this proxy, and
 # that group with `patron` as its parent.
