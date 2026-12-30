@@ -40,6 +40,8 @@ final class StreakGrants {
   private final LuckPerms luckPerms = LuckPermsProvider.get();
   private final Logger logger;
   private boolean warned;
+  /** Saved, perhaps, but the other servers haven't been told. */
+  private final Set<UUID> unpushed = new HashSet<>();
 
   StreakGrants(Logger logger) {
     this.logger = logger;
@@ -57,16 +59,22 @@ final class StreakGrants {
       }
     }
 
-    User user = load(row.uuid());
-    Set<Node> before = user.data().toCollection().stream().filter(StreakGrants::ours).collect(Collectors.toSet());
-    if (after.equals(before)) {
-      return;
+    // Loading a player drops changes to them that aren't saved yet, so not while PatronSync makes some.
+    synchronized (luckPerms) {
+      User user = load(row.uuid());
+      Set<Node> before = user.data().toCollection().stream().filter(StreakGrants::ours).collect(Collectors.toSet());
+      if (!after.equals(before)) {
+        user.data().clear(StreakGrants::ours);
+        after.forEach(user.data()::add);
+        unpushed.add(row.uuid());
+        await(luckPerms.getUserManager().saveUser(user));
+      } else if (!unpushed.contains(row.uuid())) {
+        return;
+      }
+      // Saving does not tell the other servers; this does.
+      luckPerms.getMessagingService().ifPresent(messaging -> messaging.pushUserUpdate(user));
+      unpushed.remove(row.uuid());
     }
-    user.data().clear(StreakGrants::ours);
-    after.forEach(user.data()::add);
-    await(luckPerms.getUserManager().saveUser(user));
-    // Saving does not tell the other servers; this does.
-    luckPerms.getMessagingService().ifPresent(messaging -> messaging.pushUserUpdate(user));
   }
 
   /** When the /back from their last vote ends. */
@@ -77,7 +85,9 @@ final class StreakGrants {
 
   /** Whether they are a Patron by more than their streak. */
   boolean otherPatron(UUID uuid) {
-    return otherPatron(load(uuid));
+    synchronized (luckPerms) {
+      return otherPatron(load(uuid));
+    }
   }
 
   /** The same for somebody online, without waiting. */

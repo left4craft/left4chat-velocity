@@ -97,6 +97,7 @@ final class Streaks implements AutoCloseable {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
+    queue.flush();
     store.close();
   }
 
@@ -219,6 +220,7 @@ final class Streaks implements AutoCloseable {
   }
 
   private void tick() {
+    queue.flush();
     if (!loaded) {
       try {
         store.all().forEach(row -> rows.put(row.uuid(), row));

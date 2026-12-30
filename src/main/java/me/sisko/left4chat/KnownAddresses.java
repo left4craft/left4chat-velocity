@@ -7,9 +7,11 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
@@ -41,6 +43,8 @@ final class KnownAddresses {
   private final RedisBridge redis;
   private final byte[] salt;
   private final Map<String, Known> known = new ConcurrentHashMap<>();
+  /** What Redis didn't take yet. */
+  private final Set<String> unsaved = ConcurrentHashMap.newKeySet();
   private boolean loaded;
 
   KnownAddresses(RedisBridge redis, Path saltFile, Logger logger) {
@@ -59,22 +63,33 @@ final class KnownAddresses {
       stored.forEach((hash, value) -> known.putIfAbsent(hash, Known.parse(value)));
     }
     known.forEach((hash, player) -> {
-      if (player.day() < today - DAYS) {
-        known.remove(hash);
-        redis.hashDelete(KEY, hash);
+      // Stays here until Redis has forgotten it too.
+      if (player.day() < today - DAYS && redis.hashDelete(KEY, hash)) {
+        known.remove(hash, player);
       }
     });
+    unsaved.forEach(this::save);
   }
 
   void remember(InetAddress address, Known player) {
     String hash = hash(address);
     if (!player.equals(known.put(hash, player))) {
-      redis.hashSet(KEY, hash, player.toString());
+      save(hash);
+    }
+  }
+
+  private void save(String hash) {
+    Known player = known.get(hash);
+    if (player == null || redis.hashSet(KEY, hash, player.toString())) {
+      unsaved.remove(hash);
+    } else {
+      unsaved.add(hash);
     }
   }
 
   Known find(InetAddress address) {
-    return known.get(hash(address));
+    Known player = known.get(hash(address));
+    return player == null || player.day() < StreakRule.day(Instant.now()) - DAYS ? null : player;
   }
 
   private String hash(InetAddress address) {

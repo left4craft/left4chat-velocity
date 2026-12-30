@@ -20,25 +20,39 @@ final class VoteQueue {
   private final Path file;
   private final Logger logger;
   private final List<Pending> votes = new ArrayList<>();
+  private boolean loaded;
+  private boolean saved = true;
 
   VoteQueue(Path file, Logger logger) {
     this.file = file;
     this.logger = logger;
-    if (Files.notExists(file)) {
-      return;
-    }
+    load();
+  }
+
+  /** Puts what the file holds before what has come in since. */
+  private void load() {
+    List<Pending> stored = new ArrayList<>();
     try {
-      for (String line : Files.readAllLines(file)) {
+      for (String line : Files.exists(file) ? Files.readAllLines(file) : List.<String>of()) {
         try {
           JsonObject vote = JsonParser.parseString(line).getAsJsonObject();
-          votes.add(new Pending(vote.get("name").getAsString(), vote.get("site").getAsString(),
+          stored.add(new Pending(vote.get("name").getAsString(), vote.get("site").getAsString(),
               Instant.parse(vote.get("at").getAsString())));
         } catch (RuntimeException e) {
           logger.warn("Skipping an unreadable line in {}", file);
         }
       }
+      votes.addAll(0, stored);
+      loaded = true;
     } catch (IOException e) {
       logger.error("Could not read {}", file, e);
+    }
+  }
+
+  /** Tries again what the disk didn't take. */
+  synchronized void flush() {
+    if (!loaded || !saved) {
+      save();
     }
   }
 
@@ -57,6 +71,13 @@ final class VoteQueue {
   }
 
   private void save() {
+    saved = false;
+    if (!loaded) {
+      load();
+    }
+    if (!loaded) {
+      return; // or the votes in it would be lost
+    }
     List<String> lines = new ArrayList<>();
     for (Pending vote : votes) {
       JsonObject json = new JsonObject();
@@ -69,6 +90,7 @@ final class VoteQueue {
       Path next = file.resolveSibling(file.getFileName() + ".tmp");
       Files.write(next, lines);
       Files.move(next, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+      saved = true;
     } catch (IOException e) {
       logger.error("Could not write {}", file, e);
     }

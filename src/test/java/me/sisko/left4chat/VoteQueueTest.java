@@ -35,4 +35,21 @@ class VoteQueueTest {
     Files.writeString(directory.resolve("votes.pending"), "{\"name\":\"Ro", StandardOpenOption.APPEND);
     assertEquals(List.of(SECOND), open().all());
   }
+
+  @Test
+  void neverOverwritesAFileItCouldNotRead() throws Exception {
+    open().add(FIRST);
+    Path file = directory.resolve("votes.pending");
+    Path away = directory.resolve("away");
+    Files.move(file, away);
+    Files.createDirectory(file); // can't be read as a file
+    VoteQueue queue = open();
+    queue.add(SECOND);
+    assertEquals(List.of(SECOND), queue.all());
+    Files.delete(file);
+    Files.move(away, file);
+    queue.flush();
+    assertEquals(List.of(FIRST, SECOND), queue.all());
+    assertEquals(List.of(FIRST, SECOND), open().all());
+  }
 }

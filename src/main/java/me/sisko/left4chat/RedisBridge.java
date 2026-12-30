@@ -88,8 +88,8 @@ final class RedisBridge implements AutoCloseable {
   }
 
   /** Writes one field of a hash; best-effort like everything else here. */
-  void hashSet(String key, String field, String value) {
-    run("hash update of " + key, redis -> redis.hset(key, field, value));
+  boolean hashSet(String key, String field, String value) {
+    return run("hash update of " + key, redis -> redis.hset(key, field, value));
   }
 
   /**
@@ -117,17 +117,20 @@ final class RedisBridge implements AutoCloseable {
     }
   }
 
-  void hashDelete(String key, String field) {
-    run("hash update of " + key, redis -> redis.hdel(key, field));
+  boolean hashDelete(String key, String field) {
+    return run("hash update of " + key, redis -> redis.hdel(key, field));
   }
 
-  private void run(String what, Consumer<RedisClient> action) {
+  /** @return whether it worked */
+  private boolean run(String what, Consumer<RedisClient> action) {
     try {
       action.accept(client);
+      return true;
     } catch (Exception e) {
       // Announcements and the Discord presence feed are best-effort. Log and
       // carry on rather than letting this surface inside an event handler.
       logger.warn("Redis {} failed: {}", what, e.toString());
+      return false;
     }
   }
 

@@ -168,6 +168,13 @@ final class PatronSync {
   }
 
   private void update(Patron patron, boolean active) {
+    // StreakGrants loads and saves the same players.
+    synchronized (luckPerms) {
+      updateLocked(patron, active);
+    }
+  }
+
+  private void updateLocked(Patron patron, boolean active) {
     User user = luckPerms.getUserManager().loadUser(patron.uuid()).join();
     Set<Node> before = user.data().toCollection().stream().filter(OURS).collect(Collectors.toSet());
     // Before the first backend connection a message would be lost.
