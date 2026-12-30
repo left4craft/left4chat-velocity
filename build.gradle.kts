@@ -4,8 +4,8 @@ plugins {
 }
 
 group = "me.sisko"
-version = "2.4.0"
-description = "Cross-server join/leave/switch announcements, server alias commands, Patron sync, and Redis presence bridge for the Left4Craft proxy"
+version = "2.5.0"
+description = "Cross-server join/leave/switch announcements, server alias commands, voting streaks, Patron sync, and Redis presence bridge for the Left4Craft proxy"
 
 java {
     // Velocity's own class files are major version 69 (Java 25), so the
@@ -32,10 +32,16 @@ dependencies {
     //   (cd nv && jar cf ../nuvotifier-api-<ver>.jar com)
     compileOnly(files("libs/nuvotifier-api-2.7.3.jar"))
 
-    // Provided by LuckPerms on the proxy, for the Patron sync.
+    // TAB's API, for the streaks in the player list. From the release jar on Modrinth:
+    //   unzip TAB.jar 'me/neznamy/tab/api/*' -d tab && (cd tab && jar cf ../tab-api-<ver>.jar me)
+    compileOnly(files("libs/tab-api-6.3.0.jar"))
+
+    // Provided by LuckPerms on the proxy, for the Patron sync and voting streaks.
     compileOnly(libs.luckperms.api)
 
     implementation(libs.jedis)
+    implementation(libs.hikaricp)
+    implementation(libs.postgresql)
 
     // Velocity ships SnakeYAML, but shading our own copy costs ~330 KB and
     // removes any dependence on what the proxy happens to expose to plugins.
@@ -54,6 +60,8 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.test {
     useJUnitPlatform()
+    // Otherwise Gradle keeps the result of a run without a database.
+    inputs.property("testPostgresPort", providers.environmentVariable("TEST_POSTGRES_PORT").orElse(""))
 }
 
 tasks.shadowJar {
@@ -68,6 +76,8 @@ tasks.shadowJar {
         "io.github.resilience4j",
         "io.vavr",
         "org.yaml.snakeyaml",
+        "com.zaxxer.hikari",
+        "org.postgresql",
     ).forEach { relocate(it, "me.sisko.left4chat.lib.$it") }
 
     // Velocity already provides these; bundling them risks classloader conflicts.
@@ -76,10 +86,15 @@ tasks.shadowJar {
         exclude(dependency("com.google.code.gson:.*"))
         // Compile-time-only annotation stubs dragged in transitively.
         exclude(dependency("com.google.errorprone:.*"))
+        exclude(dependency("org.checkerframework:.*"))
     }
 
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA", "META-INF/maven/**")
     exclude("com/google/errorprone/**")
+
+    // All copies of a service file are needed to merge them. Of everything else one is enough.
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    filesMatching("META-INF/services/**") { duplicatesStrategy = DuplicatesStrategy.INCLUDE }
     mergeServiceFiles()
 }
 

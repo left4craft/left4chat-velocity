@@ -15,7 +15,8 @@ import org.slf4j.Logger;
  * <p>NuVotifier (running on this proxy) receives the vote from the voting site
  * and fires {@link VotifierEvent}. This announces it network-wide and publishes
  * the configured console commands to each server's Redis console relay channel,
- * where the Paper-side Left4Chat executes them.
+ * where the Paper-side Left4Chat executes them. While voting streaks are on,
+ * {@link Streaks} takes the vote instead.
  *
  * <p>Registered only when NuVotifier is actually present -- the event class
  * comes from its jar, so registering without it would fail to load this class.
@@ -27,20 +28,24 @@ final class VoteListener {
    * command, so anything that is not a plain Mojang username is dropped rather
    * than relayed.
    */
-  private static final Pattern VALID_USERNAME = Pattern.compile("[A-Za-z0-9_]{3,16}");
+  static final String USERNAME = "[A-Za-z0-9_]{3,16}";
+  private static final Pattern VALID_USERNAME = Pattern.compile(USERNAME);
 
   private final Left4Chat plugin;
   private final ProxyServer proxy;
   private final RedisBridge redis;
   private final Left4ChatConfig.Votes config;
+  private final Streaks streaks;
   private final Logger logger;
 
+  /** @param streaks null while voting streaks are off */
   VoteListener(Left4Chat plugin, ProxyServer proxy, RedisBridge redis,
-      Left4ChatConfig.Votes config, Logger logger) {
+      Left4ChatConfig.Votes config, Streaks streaks, Logger logger) {
     this.plugin = plugin;
     this.proxy = proxy;
     this.redis = redis;
     this.config = config;
+    this.streaks = streaks;
     this.logger = logger;
   }
 
@@ -56,6 +61,10 @@ final class VoteListener {
     }
 
     logger.info("{} voted on {}", player, service);
+    if (streaks != null) {
+      streaks.vote(player, service);
+      return;
+    }
 
     // The Redis publishes are socket writes; keep them off the event thread,
     // same as the join/leave handlers.

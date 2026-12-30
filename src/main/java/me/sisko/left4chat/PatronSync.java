@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import me.sisko.left4chat.PatronRules.Outcome;
@@ -68,11 +69,18 @@ final class PatronSync {
       NodeType.META.predicate(node -> node.getMetaKey().equals(PAID));
   private static final Predicate<Node> OURS = PAID_GROUP.or(PAID_STATE);
 
+  /**
+   * Held from loading a player until they are saved, as loading them again in
+   * between drops the change. StreakGrants changes the same players.
+   */
+  static final ReentrantLock USERS = new ReentrantLock();
+
   private record Seen(Patron patron, boolean active) {
   }
 
   private final Left4Chat plugin;
   private final ProxyServer proxy;
+  private final RedisBridge redis;
   private final Left4ChatConfig.Patrons config;
   private final Logger logger;
   private final LuckPerms luckPerms = LuckPermsProvider.get();
@@ -83,9 +91,11 @@ final class PatronSync {
   /** Gifted or ended while the player was offline. */
   private final Map<UUID, Patron> untold = new HashMap<>();
 
-  PatronSync(Left4Chat plugin, ProxyServer proxy, Left4ChatConfig.Patrons config, Logger logger) {
+  PatronSync(Left4Chat plugin, ProxyServer proxy, RedisBridge redis,
+      Left4ChatConfig.Patrons config, Logger logger) {
     this.plugin = plugin;
     this.proxy = proxy;
+    this.redis = redis;
     this.config = config;
     this.logger = logger;
   }
@@ -165,6 +175,15 @@ final class PatronSync {
   }
 
   private void update(Patron patron, boolean active) {
+    USERS.lock();
+    try {
+      updateLocked(patron, active);
+    } finally {
+      USERS.unlock();
+    }
+  }
+
+  private void updateLocked(Patron patron, boolean active) {
     User user = luckPerms.getUserManager().loadUser(patron.uuid()).join();
     Set<Node> before = user.data().toCollection().stream().filter(OURS).collect(Collectors.toSet());
     // Before the first backend connection a message would be lost.
@@ -207,6 +226,7 @@ final class PatronSync {
     }
     if (outcome.announce()) {
       proxy.sendMessage(Component.text(patron.name() + " is now a Patron.", NamedTextColor.GOLD));
+      redis.announce(RedisBridge.literal(patron.name()) + " is now a Patron.");
     }
     if (outcome.tellGift()) {
       player.sendMessage(Component.text("You have been gifted Patron"

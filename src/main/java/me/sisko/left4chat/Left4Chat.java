@@ -30,17 +30,18 @@ import org.slf4j.Logger;
     id = "left4chat",
     name = "Left4Chat",
     version = Left4Chat.VERSION,
-    description = "Network join/leave/switch announcements, server alias commands, vote rewards, Patron sync, and the Redis presence bridge",
+    description = "Network join/leave/switch announcements, server alias commands, voting streaks, Patron sync, and the Redis presence bridge",
     authors = {"sisko"},
     dependencies = {
         @Dependency(id = "litebans", optional = true),
         @Dependency(id = "nuvotifier", optional = true),
-        @Dependency(id = "luckperms", optional = true)
+        @Dependency(id = "luckperms", optional = true),
+        @Dependency(id = "tab", optional = true)
     }
 )
 public final class Left4Chat {
 
-  static final String VERSION = "2.4.0";
+  static final String VERSION = "2.5.0";
 
   private final ProxyServer proxy;
   private final Logger logger;
@@ -49,6 +50,8 @@ public final class Left4Chat {
   private Left4ChatConfig config;
   private RedisBridge redis;
   private PlayerListPublisher playerList;
+  /** Null while voting streaks are off. */
+  private Streaks streaks;
 
   @Inject
   public Left4Chat(ProxyServer proxy, Logger logger, @DataDirectory Path dataDirectory) {
@@ -65,9 +68,11 @@ public final class Left4Chat {
         proxy, dataDirectory.resolve("config.yml"), config.serverList(), logger);
     proxy.getEventManager().register(this, serverList);
     serverList.start(this);
+    proxy.getEventManager().register(this, new PauseLinks());
     this.redis = new RedisBridge(config.redis(), logger);
     this.playerList = new PlayerListPublisher(this, proxy, redis, config.playerList(), logger);
     this.playerList.start();
+    new AnnounceCommand(proxy, redis).register(this);
     new ServerAliasCommands(this, proxy, config.aliases(), config.messages(), logger).register();
     if (config.lastServer().enabled()) {
       proxy.getEventManager().register(this,
@@ -80,10 +85,13 @@ public final class Left4Chat {
       // VoteListener's event signature comes out of NuVotifier's jar, so the
       // class must not even be loaded unless the plugin is actually there.
       if (proxy.getPluginManager().getPlugin("nuvotifier").isPresent()) {
+        startStreaks(serverList);
         proxy.getEventManager().register(this,
-            new VoteListener(this, proxy, redis, config.votes(), logger));
-        logger.info("Vote rewards enabled (commands on: {})",
-            String.join(", ", config.votes().commands().keySet()));
+            new VoteListener(this, proxy, redis, config.votes(), streaks, logger));
+        if (streaks == null) {
+          logger.info("Vote rewards enabled (commands on: {})",
+              String.join(", ", config.votes().commands().keySet()));
+        }
       } else {
         logger.warn("Vote rewards are enabled in config.yml but NuVotifier is not installed");
       }
@@ -96,7 +104,7 @@ public final class Left4Chat {
         // Java's error for a bad header quotes it, which would log the secret.
         logger.warn("Patron sync is off: patrons.secret may only contain plain ASCII characters");
       } else if (proxy.getPluginManager().getPlugin("luckperms").isPresent()) {
-        PatronSync patrons = new PatronSync(this, proxy, config.patrons(), logger);
+        PatronSync patrons = new PatronSync(this, proxy, redis, config.patrons(), logger);
         proxy.getEventManager().register(this, patrons);
         patrons.start();
         logger.info("Patron sync enabled ({})", config.patrons().url());
@@ -108,12 +116,40 @@ public final class Left4Chat {
         VERSION, config.redis().host(), config.redis().port());
   }
 
+  /** Without them, votes are rewarded the way config.yml says. */
+  private void startStreaks(ServerListPing serverList) {
+    if (config.database().password().isEmpty()) {
+      logger.info("Voting streaks are off: config.yml has no database password");
+      return;
+    }
+    // As with NuVotifier, nothing built on LuckPerms' or TAB's classes may load without them.
+    if (proxy.getPluginManager().getPlugin("luckperms").isEmpty()) {
+      logger.warn("Voting streaks are off: LuckPerms is not installed");
+      return;
+    }
+    try {
+      Streaks started = new Streaks(proxy, redis, config.database(), dataDirectory,
+          proxy.getPluginManager().getPlugin("tab").isPresent() ? new TabStreaks() : null, logger);
+      proxy.getEventManager().register(this, started);
+      new StreakCommands(proxy, started).register(this);
+      serverList.personalize(started::serverList);
+      started.start();
+      streaks = started;
+      logger.info("Voting streaks enabled");
+    } catch (RuntimeException | LinkageError e) {
+      logger.error("Voting streaks are off: they could not start", e);
+    }
+  }
+
   @Subscribe
   public void onProxyShutdown(ProxyShutdownEvent event) {
     if (playerList != null) {
       // Players are already gone by now, so this clears the presence key rather
       // than leaving the Discord bot showing a full server forever.
       playerList.publishNow();
+    }
+    if (streaks != null) {
+      streaks.close();
     }
     if (redis != null) {
       redis.close();

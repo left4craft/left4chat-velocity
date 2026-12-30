@@ -20,6 +20,8 @@ Unchanged from the Bungee version:
 
 Added since the port:
 
+- `/announce <message>`, from the console only: a line for everybody in the game
+  and on Discord. The updater uses it before a restart.
 - Server alias commands (`/hub`, `/survival`, ...) — the old proxy's
   BungeeAliases plugin, folded in.
 - Reconnects players to the server they were last on, via a Redis hash.
@@ -27,13 +29,50 @@ Added since the port:
   change the lines, set `server-list.lines` in `config.yml`. They are live a few
   seconds after saving, no restart needed. `{version}` is the Minecraft version
   of the Paper servers. Without the setting, the lines in the jar are used. The icon is `src/main/resources/server-icon.png`.
-- Vote rewards: when NuVotifier (running on this proxy) receives a vote, a
-  configurable message is broadcast network-wide and configurable console
+- The links in the pause menu, instead of AdvancedLinks. They are in
+  `PauseLinks.java`.
+- Voting streaks: see below.
+- Vote rewards, while voting streaks are off: when NuVotifier (running on this
+  proxy) receives a vote, a configurable message is broadcast network-wide and configurable console
   commands are published to `minecraft.console.<server>.in`, where the
   Paper-side Left4Chat's console relay runs them. By default the survival
   server runs `eco give <player> 100`. Requires NuVotifier on the proxy;
   without it the feature logs a warning and stays off.
 - Patron sync: see below.
+
+## Voting streaks
+
+Off until `database.password` in `config.yml` is set. Existing files need the
+`database` block added by hand. Needs NuVotifier and LuckPerms on the proxy, and
+the tables `votes`, `streaks` and `streak_reminders` from the site's `migrations/006_votes.sql`. The
+Paper-side Left4Chat on survival pays the $100 per vote from the same database.
+
+Votes on 3 different sites in a day make the streak grow. 1 or 2 keep it. A day
+without votes uses a freeze, and without a freeze the streak ends. The rules are
+in `StreakRule.java`, what a streak unlocks in `StreakPerk.java` and every line
+players see in `StreakText.java`. A vote day starts at 08:00 UTC.
+
+- The group for 8 weeks has to exist: `lp creategroup patron-streak` and
+  `lp group patron-streak parent set patron`. Without it the rest still works.
+- Perks are LuckPerms nodes that expire when the streak would, so nothing has to
+  take them away. The plugin replaces only expiring nodes with those keys.
+- Everyone hears it once a day when a player's streak grows, also on Discord.
+- `/streak` and `/vote` show the streak, `/streak perks` and
+  `/streak leaderboard` the rest. Staff with `left4chat.streak.set` can use
+  `/streak set <player> <days>`, which also corrects the perks.
+- `/streak reminders` turns reminders on Discord on or off for players who linked
+  it. The plugin only writes `streak_reminders`. The Discord bot sends them.
+- Votes wait in `plugins/left4chat/votes.pending` while Postgres or Mojang's
+  name lookup doesn't answer, and count for the day they arrived.
+- With TAB on the proxy, the streak is beside the name in the player list.
+- The second line in the server list is about the streak of whoever last joined
+  from that address. Redis keeps this in `minecraft.addresses` for 90 days, as
+  hashes. Their salt is `plugins/left4chat/address-salt`.
+- The proxy is the only writer of `streaks` and keeps it in memory. After
+  changing the table by hand, restart the proxy.
+
+Redis: `minecraft.votes` gets the player's UUID after each saved vote, and
+`minecraft.chat` a message of type `announcement` for each line that Discord shows too.
 
 ## Patron sync
 
@@ -56,7 +95,7 @@ that date has passed. It never touches `patron`, never removes a player who is
 missing from the list, and does nothing if the request fails or any part of the
 response is malformed.
 
-- A new paid rank is announced to everyone. Renewals and restarts are silent.
+- A new paid rank is announced to everyone, also on Discord. Renewals and restarts are silent.
 - A player who gets Forever while online is also told privately, including when
   they upgrade from Monthly.
 - A gift is told to the player instead, now or on their next connection. The
@@ -75,7 +114,15 @@ compiler cannot read them.
 
 ```sh
 ./gradlew build
-# -> build/libs/left4chat-velocity-2.4.0.jar
+# -> build/libs/left4chat-velocity-2.5.0.jar
+```
+
+The tests of the vote database only run if there is one:
+
+```sh
+docker run -d --rm --name votes-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:54329:5432 postgres:16-alpine
+TEST_POSTGRES_PORT=54329 ./gradlew test
+docker rm -f votes-test
 ```
 
 Drop the jar in the proxy's `plugins/` directory. On first start it writes
@@ -100,6 +147,14 @@ curl -LO https://github.com/NuVotifier/NuVotifier/releases/download/v<version>/n
 unzip -q nuvotifier.jar 'com/vexsoftware/votifier/velocity/event/*' \
     'com/vexsoftware/votifier/model/Vote.class' -d /tmp/nv
 (cd /tmp/nv && jar cf nuvotifier-api-<version>.jar com)
+```
+
+`libs/tab-api-6.3.0.jar` is TAB's API lifted out of its release jar. It only has
+to change when TAB changes the API:
+
+```sh
+unzip -q TAB.jar 'me/neznamy/tab/api/*' -d /tmp/tab
+(cd /tmp/tab && jar cf tab-api-<version>.jar me)
 ```
 
 ## Decompiled original
